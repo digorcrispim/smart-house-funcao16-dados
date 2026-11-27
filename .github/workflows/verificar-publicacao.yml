@@ -1,7 +1,16 @@
 name: Verificação pública
+run-name: "Verificação pública ${{ inputs.solicitacao_id }}"
 on:
   workflow_dispatch:
     inputs:
+      solicitacao_id:
+        description: Identificador da tentativa no Smart House
+        type: string
+        default: ''
+      commit_esperado:
+        description: SHA que a solicitação autorizou para a homologação
+        type: string
+        default: ''
       app_url:
         description: URL pública do Streamlit (candidata ou produção)
         type: string
@@ -45,6 +54,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Conferir commit da solicitação
+        if: inputs.commit_esperado != ''
+        env:
+          COMMIT_ESPERADO: ${{ inputs.commit_esperado }}
+        run: test "$GITHUB_SHA" = "$COMMIT_ESPERADO"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
