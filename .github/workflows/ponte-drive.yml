@@ -1,0 +1,31 @@
+name: Ponte Drive
+# Baixa do Drive (somente leitura, link aberto) o ID escrito em ponte/pedido.txt
+# e anexa copia criptografada a uma pre-release. Nao altera o Drive.
+on:
+  push:
+    branches: [claude/ponte-drive]
+    paths: [ponte/pedido.txt]
+permissions:
+  contents: write
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Buscar, criptografar e anexar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          ID=$(head -n1 ponte/pedido.txt | tr -d '[:space:]')
+          [[ "$ID" =~ ^[A-Za-z0-9_-]{20,60}$ ]] || { echo "ID invalido"; exit 1; }
+          curl -fsSL --retry 3 "https://drive.usercontent.google.com/download?id=$ID&export=download&confirm=t" -o arquivo
+          if head -c 512 arquivo | grep -qiE '<!doctype html|<html'; then echo "O Drive devolveu uma pagina: o link nao esta aberto"; exit 1; fi
+          sha256sum arquivo | cut -d' ' -f1 > original.sha256
+          openssl cms -encrypt -binary -stream -aes-256-cbc -in arquivo -outform DER -out arquivo.cms ponte/certificado-publico.pem
+          gh release create "ponte-$RUN" arquivo.cms original.sha256 -R "$REPO" --target "$GITHUB_SHA" --prerelease --latest=false --title "Ponte Drive $RUN" --notes "Copia criptografada de transferencia."
